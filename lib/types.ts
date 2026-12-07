@@ -5,7 +5,8 @@ export interface UserLimits {
 
 export interface User {
   id: number;
-  name: string;
+  /** Null when the user has not given a name. */
+  name: string | null;
   email: string;
   /** Missing on users stored before limits were added to `GET /user`, until the next refresh. */
   tier?: string;
