@@ -2,8 +2,14 @@
 
 Pinned Tab Save & Sync saves your pinned tabs into named groups so you can reopen them anytime with one click.
 
-You can grab the official release for Chrome, Firefox, or Edge via [pinnedtabsaveandsync.com](https://pinnedtabsaveandsync.com/). Out of 
+You can grab the official release for Chrome, Firefox, or Edge from its store listing below or via [pinnedtabsaveandsync.com](https://pinnedtabsaveandsync.com/). Out of 
 the box, it works locally in one browser, or you can create an account to sync your tabs across multiple browsers.
+
+<p>
+  <a href="https://chromewebstore.google.com/detail/pinned-tab-save-sync/ghmeailmjdkhmkbmlaokkcalgeilpokg"><img src="assets/badges/chrome-web-store.png" alt="Available in the Chrome Web Store" height="60"></a>
+  <a href="https://addons.mozilla.org/firefox/addon/pinned-tab-save-sync/"><img src="assets/badges/firefox-add-ons.svg" alt="Get the add-on for Firefox" height="60"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/pinned-tab-save-sync/oecedgmjelbicmlcjpmncepamlcnmeel"><img src="assets/badges/microsoft-edge-add-ons.png" alt="Get it from Microsoft Edge" height="60"></a>
+</p>
 
 Prefer to keep things strictly on-site? Building the open-source extension from this repo gives you a completely offline version. Your 
 data stays in your browser - no syncing, no favicons, and no sign-up needed.
