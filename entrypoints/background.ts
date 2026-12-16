@@ -1,19 +1,28 @@
 import { completeTabSignIn, startTabSignIn } from "@/lib/auth/tabSignIn";
-import { migrateLegacyActiveGroups, setActiveGroupForWindow } from "@/lib/storage/activeGroups";
+import { getActiveGroupForWindow, migrateLegacyActiveGroups, setActiveGroupForWindow } from "@/lib/storage/activeGroups";
 import { setAuthToken } from "@/lib/storage/auth";
 import { IS_LOCAL_ONLY } from "@/lib/buildMode";
 import { STORAGE_KEYS } from "@/lib/storage/keys";
+import { findStartupGroupName, parseStartupPreference, setLastUsedGroupName } from "@/lib/storage/startup";
 import { replacePinnedTabs } from "@/lib/tabs";
-import type { StartAuthFlowMessage } from "@/lib/types";
+import type { StartAuthFlowMessage, TabGroups } from "@/lib/types";
 import { AUTH_URL as AUTH_BASE_URL } from "@/lib/urls";
 
 /** Prevents double-triggering if the user clicks Sign In twice quickly. */
 let authFlowInProgress = false;
 
+/**
+ * How long the windows must stay as they are before the focused window's group becomes the last used group.
+ * A browser that is quitting closes its windows one after another, and must not leave whichever closed last as the group.
+ */
+const LAST_USED_GROUP_SETTLE_MS = 500;
+
+let lastUsedGroupTimer: ReturnType<typeof setTimeout> | undefined;
+
 export default defineBackground(() => {
   console.log("[Background] Service worker started");
 
-  // On browser launch: restore only the startup group in one window
+  // On browser launch: open the group the startup setting asks for in one window
   browser.runtime.onStartup.addListener(handleStartup);
 
   // After an update: move data an older version stored into its current place
@@ -23,9 +32,17 @@ export default defineBackground(() => {
     }
   });
 
-  // Forget a window's active group when it closes
+  // Forget a window's active group when it closes; the window focus moves to may hold the last used group now
   browser.windows.onRemoved.addListener((windowId) => {
     setActiveGroupForWindow(windowId, null).catch((error) => console.error("[Background] Failed to forget window active group:", error));
+    scheduleLastUsedGroupUpdate();
+  });
+
+  // The last used group follows the window in use (WINDOW_ID_NONE: focus left the browser)
+  browser.windows.onFocusChanged.addListener((windowId) => {
+    if (windowId !== browser.windows.WINDOW_ID_NONE) {
+      scheduleLastUsedGroupUpdate();
+    }
   });
 
   // Local-only builds have no sign-in, so nothing below is registered
@@ -126,21 +143,47 @@ async function startIdentityAuthFlow(mode: "login" | "register"): Promise<void> 
   }
 }
 
-async function handleStartup(): Promise<void> {
-  console.log("[Background] Browser startup detected, restoring startup group");
-  try {
-    const result = await browser.storage.local.get([STORAGE_KEYS.STARTUP_GROUP, STORAGE_KEYS.TAB_GROUPS]);
+/** Wait for the windows to settle, then record the focused window's group as the last used group. */
+function scheduleLastUsedGroupUpdate(): void {
+  clearTimeout(lastUsedGroupTimer);
+  lastUsedGroupTimer = setTimeout(() => {
+    updateLastUsedGroup().catch((error) => console.warn("[Background] Failed to update the last used group:", error));
+  }, LAST_USED_GROUP_SETTLE_MS);
+}
 
-    const startupGroupName = result[STORAGE_KEYS.STARTUP_GROUP];
-    if (typeof startupGroupName !== "string" || !startupGroupName) {
-      console.log("[Background] No startup group set, skipping cleanup");
+/** Make the group loaded in the most recently focused window the last used group; a window with no group changes nothing. */
+async function updateLastUsedGroup(): Promise<void> {
+  const lastFocusedWindow = await browser.windows.getLastFocused();
+  if (lastFocusedWindow.id === undefined) {
+    return;
+  }
+
+  const groupName = await getActiveGroupForWindow(lastFocusedWindow.id);
+  if (groupName !== null) {
+    await setLastUsedGroupName(groupName);
+  }
+}
+
+async function handleStartup(): Promise<void> {
+  console.log("[Background] Browser startup detected, checking the startup setting");
+  try {
+    const result = await browser.storage.local.get([STORAGE_KEYS.STARTUP_PREFERENCE, STORAGE_KEYS.STARTUP_GROUP, STORAGE_KEYS.TAB_GROUPS]);
+
+    const tabGroups = (result[STORAGE_KEYS.TAB_GROUPS] ?? {}) as TabGroups;
+    const lastUsedGroupName = result[STORAGE_KEYS.STARTUP_GROUP];
+    const startupGroupName = findStartupGroupName(
+      parseStartupPreference(result[STORAGE_KEYS.STARTUP_PREFERENCE]),
+      typeof lastUsedGroupName === "string" ? lastUsedGroupName : null,
+      tabGroups,
+    );
+    if (startupGroupName === null) {
+      console.log("[Background] No startup group to open, leaving the restored tabs");
       return;
     }
 
-    const tabGroups = result[STORAGE_KEYS.TAB_GROUPS] as Record<string, string[]> | undefined;
-    const urls = tabGroups?.[startupGroupName];
+    const urls = tabGroups[startupGroupName];
     if (!Array.isArray(urls) || urls.length === 0) {
-      console.log("[Background] Startup group not found or empty, skipping cleanup");
+      console.log("[Background] Startup group is empty, leaving the restored tabs");
       return;
     }
 

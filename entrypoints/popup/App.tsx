@@ -4,6 +4,7 @@ import { useAuth } from "./hooks/useAuth";
 import { useGroups } from "./hooks/useGroups";
 import { usePinnedTabs } from "./hooks/usePinnedTabs";
 import { useDensity } from "./hooks/useDensity";
+import { useStartupPreference } from "./hooks/useStartupPreference";
 import { useTheme } from "./hooks/useTheme";
 import { Footer } from "./components/Footer";
 import { GroupRowContent } from "./components/GroupRowContent";
@@ -17,6 +18,7 @@ import { SortableGroupItem } from "./components/SortableGroupItem";
 import { IS_LOCAL_ONLY } from "@/lib/buildMode";
 import { clearAuthToken, clearStoredUser, getAuthToken } from "@/lib/storage/auth";
 import { deleteAllLocalData } from "@/lib/localData";
+import { DEFAULT_STARTUP_PREFERENCE, resolveStartupPreference } from "@/lib/storage/startup";
 import { replacePinnedTabs } from "@/lib/tabs";
 import { checkSaveAgainstLimits, findMatchingGroupName } from "@/lib/limits";
 import { validateGroupName } from "@/lib/groupName";
@@ -73,6 +75,7 @@ function App() {
 
   const { theme, setTheme, resetTheme, isDark } = useTheme();
   const { density, setDensity, resetDensity } = useDensity();
+  const { startupPreference, setStartupPreference, resetStartupPreference } = useStartupPreference();
   const pinnedTabs = usePinnedTabs();
 
   const [newGroupName, setNewGroupName] = useState("");
@@ -178,6 +181,10 @@ function App() {
     setGroupPendingDelete(null);
     try {
       await deleteGroup(name);
+      // A deleted group is no longer the one to open on launch, even if a group of that name is saved again
+      if (startupPreference.kind === "group" && startupPreference.name === name) {
+        setStartupPreference(DEFAULT_STARTUP_PREFERENCE);
+      }
     } catch (error) {
       setWarning(`Could not delete "${name}": ${describeError(error)}`);
     }
@@ -220,6 +227,7 @@ function App() {
     resetLocalState();
     resetTheme();
     resetDensity();
+    resetStartupPreference();
     setNewGroupName("");
     setWarning(null);
     setGroupPendingDelete(null);
@@ -254,6 +262,9 @@ function App() {
         onThemeChange={setTheme}
         density={density}
         onDensityChange={setDensity}
+        groupNames={groupOrder}
+        startupPreference={resolveStartupPreference(startupPreference, groups)}
+        onStartupPreferenceChange={setStartupPreference}
       />
     );
   }

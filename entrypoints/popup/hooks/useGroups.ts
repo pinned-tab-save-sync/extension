@@ -675,11 +675,12 @@ export function useGroups(isAuthenticated: boolean, syncLimits: UserLimits | nul
     const winId = windowIdRef.current;
     if (winId == null) return;
 
+    // The window's group first: the background copies it to the last used group, and must not find the old one after the write below.
+    // Only the highlight depends on this, so a failure must not stop the group loading
+    await setActiveGroupForWindow(winId, name).catch((error) => console.warn("[useGroups] Failed to save the window's active group:", error));
     if (name !== null) {
       await browser.storage.local.set({ [STORAGE_KEYS.STARTUP_GROUP]: name });
     }
-    // Only the highlight depends on this, so a failure must not stop the group loading
-    await setActiveGroupForWindow(winId, name).catch((error) => console.warn("[useGroups] Failed to save the window's active group:", error));
   }, []);
 
   const reorderGroups = useCallback(

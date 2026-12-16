@@ -3,6 +3,18 @@
 All notable changes to Pinned Tab Save & Sync are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Startup setting (Settings > Startup) for what opens when the browser starts: the last used group (as before), no group, or one chosen
+  group. Set per browser
+
+### Fixed
+
+- The group reopened at startup is now the one in the window you used last, not the last group loaded in any window: a group opened in a
+  second window that was then closed no longer replaces your main group
+
 ## [1.0.0] - 2026-11-20
 
 First public release, for Chrome, Microsoft Edge and Firefox.

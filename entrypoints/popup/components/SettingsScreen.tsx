@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import type { User } from "@/lib/types";
-import type { DensityPreference, ThemePreference } from "@/lib/storage/keys";
+import type { DensityPreference, StartupPreference, ThemePreference } from "@/lib/storage/keys";
 import { WEBSITE_SECURITY_URL } from "@/lib/urls";
 import { Button } from "@/components/ui/button";
 import { LayoutToggle } from "./LayoutToggle";
+import { StartupGroupSelect } from "./StartupGroupSelect";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface SettingsScreenProps {
@@ -17,6 +18,10 @@ interface SettingsScreenProps {
   onThemeChange: (theme: ThemePreference) => void;
   density: DensityPreference;
   onDensityChange: (density: DensityPreference) => void;
+  /** Saved group names, in display order. */
+  groupNames: string[];
+  startupPreference: StartupPreference;
+  onStartupPreferenceChange: (preference: StartupPreference) => void;
 }
 
 export function SettingsScreen({
@@ -28,6 +33,9 @@ export function SettingsScreen({
   onThemeChange,
   density,
   onDensityChange,
+  groupNames,
+  startupPreference,
+  onStartupPreferenceChange,
 }: SettingsScreenProps) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -76,6 +84,27 @@ export function SettingsScreen({
             <span className="text-[13px] text-muted-foreground">Layout</span>
             <LayoutToggle density={density} onDensityChange={onDensityChange} />
           </div>
+        </section>
+
+        {/* Startup section - a setting for this browser only */}
+        <section className="flex flex-col gap-2.5 border-t px-5 py-4 compact:py-3">
+          <h3 className="text-[13px] font-semibold">Startup</h3>
+          <div className="flex items-center justify-between gap-3">
+            <span id="startup-group-label" className="text-[13px] text-muted-foreground">
+              When the browser opens
+            </span>
+            <StartupGroupSelect
+              labelledBy="startup-group-label"
+              groupNames={groupNames}
+              startupPreference={startupPreference}
+              onStartupPreferenceChange={onStartupPreferenceChange}
+            />
+          </div>
+          <p className="text-[13px] leading-normal text-muted-foreground">
+            {startupPreference.kind === "none"
+              ? "The pinned tabs your browser restores are left as they are."
+              : "The group opens in one window and replaces the pinned tabs your browser restores."}
+          </p>
         </section>
 
         {/* Security section - logged-in users only */}

@@ -14,7 +14,7 @@ data stays in your browser - no syncing, no favicons, and no sign-up needed.
 - **Multi-Window Support:** Open separate browser windows and load a different group into each.
 - **Two-Way Updates:** Save your current tab changes back to the group, or discard them to reset your window.
 - **Drag-and-Drop Organization:** Easily reorder your groups however you like.
-- **Auto-Restore on Startup:** Automatically load the last group you were using when you open your browser.
+- **Auto-Restore on Startup:** Automatically load the last group you were using when you open your browser, or choose in settings to always load one group or none.
 - **Flexible UI:** Choose between light, dark, or system themes, and toggle a compact layout to save space.
 
 ## Requirements

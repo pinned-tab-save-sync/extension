@@ -53,9 +53,10 @@ The repository also holds the code for the hosted service's sign-in and sync (`l
   - `hooks/useAuth.ts` - Account state; in a local-only build it is never loading and never signed in
   - `hooks/useTheme.ts` - Theme preference (`system` / `light` / `dark`) with system dark-mode detection; puts the `dark` class on `<html>` so portalled content (menus) is themed too
   - `hooks/useDensity.ts` - Layout preference (`comfortable` / `compact`); sets `data-density` on `<html>` for the `compact:` Tailwind variant
+  - `hooks/useStartupPreference.ts` - What a browser launch opens (`StartupPreference`), as chosen in settings
   - `hooks/usePinnedTabs.ts` - The popup window's pinned tabs, kept current while the popup is open
-  - `components/` - `PopupHeader` (logo linking to the public website, `SettingsButton`), `SaveBar` (one-line save: pinned tab icons, name input, Save, and the warning line for anything that stops a save), `TabIcon` (a coloured circle with the site's first letter), `SortableGroupList` / `SortableGroupItem` (dnd-kit drag reorder; the row also renders the inline delete confirmation), `GroupRowContent` (name, tab count, "In this window" badge, Open or Update + Reset, and a menu with Delete), `UpdateGroupButton` (the row's Update: a spinner shown for at least 400ms, which turns into a tick on a green flash that fades back once saved), `SegmentedControl` (shared icon + label toggle), `ThemeToggle` and `LayoutToggle` (both in settings), `Logo` (theme-aware logo from `public/icon/`), `SettingsScreen` (appearance: theme and layout; delete all local data)
-- **`background.ts`** - Background script (a service worker in Chromium). Restores the last-used tab group on browser launch via `runtime.onStartup`, forgets a window's active group when it closes, and moves data an older version stored on `runtime.onInstalled` (update).
+  - `components/` - `PopupHeader` (logo linking to the public website, `SettingsButton`), `SaveBar` (one-line save: pinned tab icons, name input, Save, and the warning line for anything that stops a save), `TabIcon` (a coloured circle with the site's first letter), `SortableGroupList` / `SortableGroupItem` (dnd-kit drag reorder; the row also renders the inline delete confirmation), `GroupRowContent` (name, tab count, "In this window" badge, Open or Update + Reset, and a menu with Delete), `UpdateGroupButton` (the row's Update: a spinner shown for at least 400ms, which turns into a tick on a green flash that fades back once saved), `SegmentedControl` (shared icon + label toggle), `ThemeToggle` and `LayoutToggle` (both in settings), `StartupGroupSelect` (the settings drop-down for what a browser launch opens), `Logo` (theme-aware logo from `public/icon/`), `SettingsScreen` (appearance: theme and layout; startup group; delete all local data)
+- **`background.ts`** - Background script (a service worker in Chromium). Opens the group the startup setting asks for on browser launch via `runtime.onStartup`, keeps the last used group in step with the window in use, forgets a window's active group when it closes, and moves data an older version stored on `runtime.onInstalled` (update).
 
 ### Shared Code (`lib/`)
 
@@ -68,15 +69,18 @@ The repository also holds the code for the hosted service's sign-in and sync (`l
 - `limits.ts` - `isSameGroupName` / `findMatchingGroupName`: group names are compared ignoring case, accents and trailing spaces, so saving as `work` when `Work` exists updates `Work`
 - `storage/keys.ts` - `STORAGE_KEYS` constants and the preference types
 - `storage/activeGroups.ts` - `getActiveGroupForWindow` / `setActiveGroupForWindow`: the group loaded in each window, one `browser.storage.session` key per window
+- `storage/startup.ts` - The startup setting: `parseStartupPreference`, `resolveStartupPreference` (a chosen group that no longer exists reads as the last used group), `findStartupGroupName` (the group a launch opens, or null) and `setLastUsedGroupName`
 - `localData.ts` - `deleteAllLocalData()`: clears all local and session storage
 - `urls.ts` - `WEBSITE_HOME_URL` (opened from the popup logo)
 - `utils.ts` - `cn()` class-name helper (shadcn)
 
 ### UI Components (`components/ui/`)
 
-shadcn/ui primitives (`button.tsx`, `input.tsx`, `dropdown-menu.tsx`) configured via `components.json` (style `new-york`, CSS variables). Add new primitives here rather than hand-rolling them. Global styles live in `assets/tailwind.css`.
+shadcn/ui primitives (`button.tsx`, `input.tsx`, `dropdown-menu.tsx`, `select.tsx`) configured via `components.json` (style `new-york`, CSS variables). Add new primitives here rather than hand-rolling them. Global styles live in `assets/tailwind.css`.
 
 **Tooltips:** never use the `title` attribute in the popup. Some browsers draw a `title` tooltip as its own window, which takes focus from the popup and closes it (seen in Edge on Linux). Wrap the element in `Hint` from `components/ui/tooltip.tsx` instead, which draws the tooltip inside the page.
+
+**Drop-downs:** for the same reason, never use a native `<select>` in the popup, as its list is also its own window. Use `Select` from `components/ui/select.tsx`, which draws the list inside the page.
 
 **Design tokens** (`assets/tailwind.css`): the popup's colours are CSS variables on `:root` and `.dark`, exposed to Tailwind through `@theme inline`. Beyond the shadcn set (`background`, `muted`, `primary` = brand blue, `destructive`, `border`, `input`...) there are `faint` (drag handles), `selected` / `selected-border` (the group loaded in this window), `badge` / `badge-foreground`, `tab-icon` / `tab-icon-border`, and soft status tints `success-soft`, `warning-soft` and `danger-soft` (each with `-foreground`, warning and danger also `-border`). `--scrollbar-thumb` colours the thin scrollbars, and `color-scheme` follows the theme so native controls match. Use these tokens rather than raw Tailwind palette colours so light and dark stay in step.
 
@@ -109,7 +113,8 @@ Storage keys (see `lib/storage/keys.ts`):
 
 - `tabGroups` - All saved tab groups
 - `groupOrder` - Ordered array of group names for display
-- `startupGroup` - The last group loaded in any window; restored on browser launch
+- `startupGroup` - The last used group: the group loaded in the window used most recently
+- `startupPreference` - What a browser launch opens: `{ kind: "lastUsed" }` (the default when unset), `{ kind: "none" }` or `{ kind: "group", name }`. Set per browser
 - `theme` - UI theme preference
 - `density` - Popup layout preference (`comfortable` or `compact`)
 
@@ -119,7 +124,9 @@ Kept in `browser.storage.session` (cleared when the browser closes, or the exten
 
 ### Startup Behaviour
 
-On browser launch, `background.ts` reads `startupGroup` and restores that group's tabs in the focused window, removing any pinned tabs the browser session-restored across its windows. The group's tabs are opened before the old pinned tabs are removed (`replacePinnedTabs`), and a URL the browser refuses to open does not stop the rest; if it refuses every URL, the restored tabs are kept and no group is marked active. `startupGroup` is updated whenever any group is loaded.
+On browser launch, `background.ts` works out which group to open (`findStartupGroupName`) from `startupPreference`: the last used group (`startupGroup`, the default), one chosen group, or none. A chosen group that no longer exists falls back to the last used group; with no group to open, the pinned tabs the browser restored are left alone. Otherwise it restores the group's tabs in the focused window, removing any pinned tabs the browser session-restored across its windows. The group's tabs are opened before the old pinned tabs are removed (`replacePinnedTabs`), and a URL the browser refuses to open does not stop the rest; if it refuses every URL, the restored tabs are kept and no group is marked active.
+
+`startupGroup` is written when a group is loaded or saved, and again by the background whenever window focus moves or a window closes: it becomes the group loaded in the most recently focused window (`windows.getLastFocused`), and a window with no group loaded, or one whose group has since been deleted, leaves it unchanged. So a group opened in a second window that is then closed does not stay the last used group. The background waits 500ms before reading the windows, so a browser that is quitting (closing its windows one after another) does not record whichever window closed last.
 
 ### Saving and Errors
 
@@ -127,7 +134,7 @@ A save checks the name (`validateGroupName`, new names only) and leaves out pinn
 
 ### Settings Screen
 
-The settings button in the popup header opens an inline settings view with the theme and layout toggles and a "Delete all local data" action, which asks for confirmation and then clears every saved group and setting. Open tabs are not closed.
+The settings button in the popup header opens an inline settings view with the theme and layout toggles, the Startup drop-down ("Reopen last used group", "Don't load a group", then each saved group) and a "Delete all local data" action, which asks for confirmation and then clears every saved group and setting. Open tabs are not closed. Deleting the group chosen for startup sets the drop-down back to "Reopen last used group".
 
 ## Browser API Usage
 
@@ -139,6 +146,7 @@ Uses the WebExtension API via the `browser` global (WXT polyfills this for cross
 - `browser.storage.local.get/set()` / `browser.storage.onChanged` - Persist data and react to changes
 - `browser.storage.session` - Per-window active groups
 - `browser.windows.getAll/getCurrent()` / `browser.windows.onRemoved` - Multi-window support
+- `browser.windows.onFocusChanged` / `browser.windows.getLastFocused()` - Tracking the last used group
 - `browser.runtime.onStartup` - Fires once per browser launch (not on service worker restarts)
 - `browser.runtime.onInstalled` - Runs the storage migration after an extension update
 
