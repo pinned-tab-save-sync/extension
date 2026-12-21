@@ -52,6 +52,18 @@ export async function setStartupPreference(preference: StartupPreference): Promi
 }
 
 /**
+ * Set the startup preference back to the default when its chosen group is no longer saved, however the group went
+ * (deleted in the popup, removed by a sync pull or merge), so a group saved later under that name is not opened on launch.
+ */
+export async function clearMissingStartupGroup(groups: TabGroups): Promise<void> {
+  const preference = await getStartupPreference();
+
+  if (preference.kind === "group" && !Object.hasOwn(groups, preference.name)) {
+    await setStartupPreference(DEFAULT_STARTUP_PREFERENCE);
+  }
+}
+
+/**
  * Record the last used group. Nothing is written for a group that is no longer saved (a window can
  * still name one deleted from another window's popup), or when the group is already the last used one.
  */

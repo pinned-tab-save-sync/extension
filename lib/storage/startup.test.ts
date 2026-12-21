@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { STORAGE_KEYS } from "./keys";
 import {
+  clearMissingStartupGroup,
   findStartupGroupName,
   getStartupPreference,
   parseStartupPreference,
@@ -110,5 +111,25 @@ describe("storing the startup setting", () => {
     await setLastUsedGroupName("Work");
 
     expect(storageSet).not.toHaveBeenCalled();
+  });
+
+  it("sets the preference back to the default when the chosen group is no longer saved", async () => {
+    await setStartupPreference({ kind: "group", name: "Deleted" });
+
+    await clearMissingStartupGroup(groups);
+
+    expect((await browser.storage.local.get(STORAGE_KEYS.STARTUP_PREFERENCE))[STORAGE_KEYS.STARTUP_PREFERENCE]).toEqual({ kind: "lastUsed" });
+  });
+
+  it("leaves a chosen group that is still saved, and the other choices, unwritten", async () => {
+    const storageSet = vi.spyOn(browser.storage.local, "set");
+
+    await browser.storage.local.set({ [STORAGE_KEYS.STARTUP_PREFERENCE]: { kind: "group", name: "Work" } });
+    await clearMissingStartupGroup(groups);
+    await browser.storage.local.set({ [STORAGE_KEYS.STARTUP_PREFERENCE]: { kind: "none" } });
+    await clearMissingStartupGroup({});
+
+    expect(storageSet).toHaveBeenCalledTimes(2);
+    expect(await getStartupPreference()).toEqual({ kind: "none" });
   });
 });

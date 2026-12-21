@@ -21,7 +21,8 @@ interface SettingsScreenProps {
   /** Saved group names, in display order. */
   groupNames: string[];
   startupPreference: StartupPreference;
-  onStartupPreferenceChange: (preference: StartupPreference) => void;
+  /** Rejects when the browser refuses to save the choice. */
+  onStartupPreferenceChange: (preference: StartupPreference) => Promise<void>;
 }
 
 export function SettingsScreen({
@@ -40,6 +41,16 @@ export function SettingsScreen({
   const [isConfirming, setIsConfirming] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [startupErrorMessage, setStartupErrorMessage] = useState<string | null>(null);
+
+  const handleStartupPreferenceChange = async (preference: StartupPreference) => {
+    setStartupErrorMessage(null);
+    try {
+      await onStartupPreferenceChange(preference);
+    } catch {
+      setStartupErrorMessage("Could not save the startup setting. Please try again.");
+    }
+  };
 
   const handleDeleteConfirmed = async () => {
     setIsDeleting(true);
@@ -97,9 +108,14 @@ export function SettingsScreen({
               labelledBy="startup-group-label"
               groupNames={groupNames}
               startupPreference={startupPreference}
-              onStartupPreferenceChange={onStartupPreferenceChange}
+              onStartupPreferenceChange={handleStartupPreferenceChange}
             />
           </div>
+          {startupErrorMessage && (
+            <p role="alert" className="text-xs text-destructive dark:text-danger-soft-foreground">
+              {startupErrorMessage}
+            </p>
+          )}
           <p className="text-[13px] leading-normal text-muted-foreground">
             {startupPreference.kind === "none"
               ? "The pinned tabs your browser restores are left as they are."

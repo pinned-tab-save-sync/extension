@@ -13,7 +13,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The group reopened at startup is now the one in the window you used last, not the last group loaded in any window: a group opened in a
-  second window that was then closed no longer replaces your main group
+  second window no longer replaces your main group once that window is closed and you go back to the main one. If you close the main
+  window first, the second window's group is the one reopened
 
 ## [1.0.0] - 2026-11-20
 

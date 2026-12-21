@@ -56,7 +56,7 @@ The repository also holds the code for the hosted service's sign-in and sync (`l
   - `hooks/useStartupPreference.ts` - What a browser launch opens (`StartupPreference`), as chosen in settings
   - `hooks/usePinnedTabs.ts` - The popup window's pinned tabs, kept current while the popup is open
   - `components/` - `PopupHeader` (logo linking to the public website, `SettingsButton`), `SaveBar` (one-line save: pinned tab icons, name input, Save, and the warning line for anything that stops a save), `TabIcon` (a coloured circle with the site's first letter), `SortableGroupList` / `SortableGroupItem` (dnd-kit drag reorder; the row also renders the inline delete confirmation), `GroupRowContent` (name, tab count, "In this window" badge, Open or Update + Reset, and a menu with Delete), `UpdateGroupButton` (the row's Update: a spinner shown for at least 400ms, which turns into a tick on a green flash that fades back once saved), `SegmentedControl` (shared icon + label toggle), `ThemeToggle` and `LayoutToggle` (both in settings), `StartupGroupSelect` (the settings drop-down for what a browser launch opens), `Logo` (theme-aware logo from `public/icon/`), `SettingsScreen` (appearance: theme and layout; startup group; delete all local data)
-- **`background.ts`** - Background script (a service worker in Chromium). Opens the group the startup setting asks for on browser launch via `runtime.onStartup`, keeps the last used group in step with the window in use, forgets a window's active group when it closes, and moves data an older version stored on `runtime.onInstalled` (update).
+- **`background.ts`** - Background script (a service worker in Chromium). Opens the group the startup setting asks for on browser launch via `runtime.onStartup`, keeps the last used group in step with the window in use, forgets a window's active group when it closes, clears a startup group that is no longer saved (`storage.onChanged`), and moves data an older version stored on `runtime.onInstalled` (update).
 
 ### Shared Code (`lib/`)
 
@@ -69,7 +69,7 @@ The repository also holds the code for the hosted service's sign-in and sync (`l
 - `limits.ts` - `isSameGroupName` / `findMatchingGroupName`: group names are compared ignoring case, accents and trailing spaces, so saving as `work` when `Work` exists updates `Work`
 - `storage/keys.ts` - `STORAGE_KEYS` constants and the preference types
 - `storage/activeGroups.ts` - `getActiveGroupForWindow` / `setActiveGroupForWindow`: the group loaded in each window, one `browser.storage.session` key per window
-- `storage/startup.ts` - The startup setting: `parseStartupPreference`, `resolveStartupPreference` (a chosen group that no longer exists reads as the last used group), `findStartupGroupName` (the group a launch opens, or null) and `setLastUsedGroupName`
+- `storage/startup.ts` - The startup setting: `parseStartupPreference`, `resolveStartupPreference` (a chosen group that no longer exists reads as the last used group), `findStartupGroupName` (the group a launch opens, or null), `clearMissingStartupGroup` and `setLastUsedGroupName`
 - `localData.ts` - `deleteAllLocalData()`: clears all local and session storage
 - `urls.ts` - `WEBSITE_HOME_URL` (opened from the popup logo)
 - `utils.ts` - `cn()` class-name helper (shadcn)
@@ -134,7 +134,7 @@ A save checks the name (`validateGroupName`, new names only) and leaves out pinn
 
 ### Settings Screen
 
-The settings button in the popup header opens an inline settings view with the theme and layout toggles, the Startup drop-down ("Reopen last used group", "Don't load a group", then each saved group) and a "Delete all local data" action, which asks for confirmation and then clears every saved group and setting. Open tabs are not closed. Deleting the group chosen for startup sets the drop-down back to "Reopen last used group".
+The settings button in the popup header opens an inline settings view with the theme and layout toggles, the Startup drop-down ("Reopen last used group", "Don't load a group", then each saved group) and a "Delete all local data" action, which asks for confirmation and then clears every saved group and setting. Open tabs are not closed. When the group chosen for startup stops being saved, however it went (deleted in the popup, a sync pull or merge), the background sets `startupPreference` back to the default, so a group saved later under that name is not opened on launch; the popup follows the change through `storage.onChanged`. A choice the browser refuses to save shows an error under the drop-down and puts the saved choice back.
 
 ## Browser API Usage
 

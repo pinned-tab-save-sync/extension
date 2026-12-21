@@ -18,7 +18,7 @@ import { SortableGroupItem } from "./components/SortableGroupItem";
 import { IS_LOCAL_ONLY } from "@/lib/buildMode";
 import { clearAuthToken, clearStoredUser, getAuthToken } from "@/lib/storage/auth";
 import { deleteAllLocalData } from "@/lib/localData";
-import { DEFAULT_STARTUP_PREFERENCE, resolveStartupPreference } from "@/lib/storage/startup";
+import { resolveStartupPreference } from "@/lib/storage/startup";
 import { replacePinnedTabs } from "@/lib/tabs";
 import { checkSaveAgainstLimits, findMatchingGroupName } from "@/lib/limits";
 import { validateGroupName } from "@/lib/groupName";
@@ -180,11 +180,8 @@ function App() {
   const confirmDeleteGroup = async (name: string) => {
     setGroupPendingDelete(null);
     try {
+      // The background clears it as the startup choice if it was one
       await deleteGroup(name);
-      // A deleted group is no longer the one to open on launch, even if a group of that name is saved again
-      if (startupPreference.kind === "group" && startupPreference.name === name) {
-        setStartupPreference(DEFAULT_STARTUP_PREFERENCE);
-      }
     } catch (error) {
       setWarning(`Could not delete "${name}": ${describeError(error)}`);
     }

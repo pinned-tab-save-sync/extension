@@ -179,6 +179,53 @@ describe("tracking the last used group", () => {
   });
 });
 
+describe("clearing a startup group that is no longer saved", () => {
+  async function storedStartupPreference(): Promise<unknown> {
+    return (await browser.storage.local.get(STORAGE_KEYS.STARTUP_PREFERENCE))[STORAGE_KEYS.STARTUP_PREFERENCE];
+  }
+
+  /** Wait for the background's storage listener to finish its own read and write. */
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  beforeEach(async () => {
+    await browser.storage.local.set({
+      [STORAGE_KEYS.TAB_GROUPS]: { Work: ["https://a.example"], Personal: ["https://c.example"] },
+      [STORAGE_KEYS.STARTUP_PREFERENCE]: { kind: "group", name: "Personal" },
+    });
+    background.main();
+  });
+
+  it("sets the startup choice back to the last used group when the chosen group is removed, however it went", async () => {
+    // As a sync pull writes it: the whole set of groups at once, without the chosen one
+    await browser.storage.local.set({ [STORAGE_KEYS.TAB_GROUPS]: { Work: ["https://a.example"] } });
+    await settle();
+
+    expect(await storedStartupPreference()).toEqual({ kind: "lastUsed" });
+
+    // A group saved later under the same name is not opened on launch
+    await browser.storage.local.set({ [STORAGE_KEYS.TAB_GROUPS]: { Work: ["https://a.example"], Personal: ["https://d.example"] } });
+    await settle();
+
+    expect(await storedStartupPreference()).toEqual({ kind: "lastUsed" });
+  });
+
+  it("keeps the chosen group while it is still saved", async () => {
+    await browser.storage.local.set({ [STORAGE_KEYS.TAB_GROUPS]: { Personal: ["https://c.example"] } });
+    await settle();
+
+    expect(await storedStartupPreference()).toEqual({ kind: "group", name: "Personal" });
+  });
+
+  it("does not write the setting back after all local data is deleted", async () => {
+    await browser.storage.local.clear();
+    await settle();
+
+    expect(await storedStartupPreference()).toBeUndefined();
+  });
+});
+
 describe("updating the extension", () => {
   it("moves the old active group map into session storage", async () => {
     vi.spyOn(browser.windows, "getAll").mockResolvedValue([{ id: 1 }] as never);
@@ -186,8 +233,10 @@ describe("updating the extension", () => {
 
     background.main();
     await fakeBrowser.runtime.onInstalled.trigger({ reason: "update", previousVersion: "0.1.0" });
-    await vi.waitFor(async () => expect(await getActiveGroupForWindow(1)).toBe("Work"));
-
-    expect(await browser.storage.local.get("activeGroupsByWindow")).toEqual({});
+    // The old key is removed after the session write, so wait for both
+    await vi.waitFor(async () => {
+      expect(await getActiveGroupForWindow(1)).toBe("Work");
+      expect(await browser.storage.local.get("activeGroupsByWindow")).toEqual({});
+    });
   });
 });

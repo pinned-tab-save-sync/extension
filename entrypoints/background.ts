@@ -3,7 +3,7 @@ import { getActiveGroupForWindow, migrateLegacyActiveGroups, setActiveGroupForWi
 import { setAuthToken } from "@/lib/storage/auth";
 import { IS_LOCAL_ONLY } from "@/lib/buildMode";
 import { STORAGE_KEYS } from "@/lib/storage/keys";
-import { findStartupGroupName, parseStartupPreference, setLastUsedGroupName } from "@/lib/storage/startup";
+import { clearMissingStartupGroup, findStartupGroupName, parseStartupPreference, setLastUsedGroupName } from "@/lib/storage/startup";
 import { replacePinnedTabs } from "@/lib/tabs";
 import type { StartAuthFlowMessage, TabGroups } from "@/lib/types";
 import { AUTH_URL as AUTH_BASE_URL } from "@/lib/urls";
@@ -43,6 +43,17 @@ export default defineBackground(() => {
     if (windowId !== browser.windows.WINDOW_ID_NONE) {
       scheduleLastUsedGroupUpdate();
     }
+  });
+
+  // A startup group that is no longer saved stops being the startup choice, whichever context removed it
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    const changedGroups = changes[STORAGE_KEYS.TAB_GROUPS]?.newValue;
+    // No new value: the groups were cleared (delete all local data), which removes the preference too
+    if (areaName !== "local" || typeof changedGroups !== "object" || changedGroups === null) {
+      return;
+    }
+
+    clearMissingStartupGroup(changedGroups as TabGroups).catch((error) => console.error("[Background] Failed to clear the startup group:", error));
   });
 
   // Local-only builds have no sign-in, so nothing below is registered
